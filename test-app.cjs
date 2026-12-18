@@ -1,0 +1,54 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+const source=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const end=source.indexOf(';\nconst $=');const data=vm.runInNewContext(source.slice(0,end)+'; QUESTIONS');
+assert.equal(data.length,10040);
+assert.equal(new Set(data.map(q=>q.id)).size,10040);
+assert.equal(new Set(data.map(q=>q.question.toLowerCase())).size,10040);
+assert.equal(new Set(data.map(q=>q.topic)).size,24);
+assert(data.every(q=>q.explanation&&q.followup&&q.followupAnswer));
+assert.equal(data.filter(q=>q.furtherReading).length,13);
+assert.equal(new Set(data.map(q=>q.followup.toLowerCase())).size,10040);
+assert.equal(data.filter(q=>q.kind==='scenario-based inquiry').length,9820);
+assert.equal(new Set(data.filter(q=>q.kind==='scenario-based inquiry').map(q=>q.theme)).size,100);
+class El{constructor(){this.value='';this.hidden=false;this.textContent='';this.children=[];this.attrs={};this.disabled=false;}append(...c){this.children.push(...c)}replaceChildren(){this.children=[]}setAttribute(k,v){this.attrs[k]=v}removeAttribute(k){delete this.attrs[k]}scrollIntoView(){}}
+const storage=new Map();
+function launch(){
+  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new El());return elements.get(id)};
+  const dom={getElementById:get,createElement:()=>new El(),createTextNode:s=>s};
+  const context={document:dom,localStorage:{getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,v)},navigator:{},location:{protocol:'file:'},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},speechSynthesis:{cancel(){},speak(u){storage.set('spoken',u.text)}}};
+  vm.createContext(context);vm.runInContext(source,context);return get;
+}
+let get=launch();
+assert.equal(get('count').textContent,'10,040 questions');
+assert(get('answerPanel').hidden);
+get('reveal').onclick();assert(!get('answerPanel').hidden);assert.equal(JSON.parse(storage.get('ww-olivia-visited')).length,1);
+assert(!get('sourceLink').hidden);assert.match(get('sourceLink').href,/^https:\/\/science.nasa.gov/);
+assert(get('deeper').hidden);get('revealFollow').onclick();assert(!get('deeper').hidden);assert.equal(get('followAnswer').textContent,data[0].followupAnswer);get('revealFollow').onclick();assert(get('deeper').hidden);
+get('favorite').onclick();assert.equal(get('favorite').textContent,'★ Saved');get('saved').onclick();assert.equal(get('position').textContent,'1 of 1');
+get('reveal').onclick();get('thinking').value='Try a camera';get('saveNote').onclick();assert.equal(JSON.parse(storage.get('ww-olivia-notes'))['WW-00001'],'Try a camera');
+get('history').onclick();assert.equal(get('position').textContent,'1 of 1');
+get('unseen').onclick();assert.equal(get('position').textContent,'1 of 10039');get('reveal').onclick();get('next').onclick();assert.equal(get('position').textContent,'1 of 10038');
+get('explore').onclick();get('topic').value='AI & Computing';get('topic').onchange();assert.equal(get('position').textContent,'1 of 504');assert.equal(get('results').children.length,24);const first=get('results').children[0].children[1];get('nextPage').onclick();assert.notEqual(get('results').children[0].children[1],first);get('prevPage').onclick();assert.equal(get('results').children[0].children[1],first);get('theme').value='Algorithms and efficiency';get('theme').onchange();assert.equal(get('position').textContent,'1 of 90');get('lens').value='Measurement';get('lens').onchange();assert.equal(get('position').textContent,'1 of 9');get('theme').value='';get('lens').value='';get('lens').onchange();
+const q=get('question').textContent;get('random').onclick();assert.notEqual(get('question').textContent,q);
+get('search').value='digital photos';get('search').oninput();assert.match(get('question').textContent,/digital photos/);
+get('search').value='zzzzzzz';get('search').oninput();assert(get('card').hidden);
+get('daily').onclick();const daily=get('question').textContent;assert(!get('card').hidden);get('daily').onclick();assert.equal(get('question').textContent,daily);assert.match(get('notice').textContent,/Daily Wonder/);
+get('ownQuestion').value='Why do leaves turn?';get('journalForm').onsubmit({preventDefault(){}});assert.equal(JSON.parse(storage.get('ww-olivia-journal'))[0].text,'Why do leaves turn?');
+get=launch();get('saved').onclick();get('reveal').onclick();assert.equal(get('thinking').value,'Try a camera');assert.equal(get('journalList').children.length,1);
+get('journalList').children[0].children[1].onclick();assert.equal(JSON.parse(storage.get('ww-olivia-journal')).length,0);
+get=launch();
+const ordered=[...new Set(data.map(q=>q.topic))];
+assert.equal(get('worlds').children.length,24);
+get('worlds').children.slice(0,20).forEach((tile,i)=>{assert.equal(tile.attrs['aria-label'],ordered[i]);assert.equal(tile.children[0].attrs.style,'background-position:'+((i%4)*100/3)+'% '+Math.floor(i/4)*25+'%');});
+for(let i=0;i<20;i++){get('worlds').children[i].onclick();assert.equal(get('category').textContent,ordered[i]);assert.equal(get('questionArt').attrs.style,'background-position:'+((i%4)*100/3)+'% '+Math.floor(i/4)*25+'%');}
+get('startExplore').onclick();assert.equal(get('position').textContent,'1 of 10040');
+get('speakQuestion').onclick();assert.equal(storage.get('spoken'),get('question').textContent);get('speakQuestion').onclick();assert.match(get('speakQuestion').textContent,/Read question/);
+get('reveal').onclick();get('speakAnswer').onclick();assert.equal(storage.get('spoken'),get('answer').textContent);get('speakFollow').onclick();assert.equal(storage.get('spoken'),get('followup').textContent);get('revealFollow').onclick();get('speakDeeper').onclick();assert.equal(storage.get('spoken'),get('followAnswer').textContent);
+get('easyMode').onclick();assert.equal(get('position').textContent,'1 of 24');assert.match(get('answer').textContent,/spaceship and the astronauts/);get('easyMode').onclick();assert.equal(get('position').textContent,'1 of 10040');
+assert.equal(get('interestGrid').children.length,4);
+get('interestGrid').children.forEach((card,i)=>{card.children[0].onclick();assert.equal(get('category').textContent,['Volleyball','Singing','Dance','Musical Theater'][i]);assert.equal(get('position').textContent,'1 of 10');assert.match(get('questionArt').attrs.style,/olivia-interests.webp/);assert.equal(card.children[1].textContent,'Would you like to improve in '+['volleyball','singing','dance','musical theater'][i]+'?');card.children[1].onclick();assert(!get('skillsPanel').hidden);assert.equal(get('skillsList').children.length,3);get('skillsQuestions').onclick();assert.equal(get('position').textContent,'1 of 10');get('closeSkills').onclick();assert(get('skillsPanel').hidden);});
+assert(fs.existsSync(path.join(__dirname,'olivia-interests.webp')));
+assert(fs.existsSync(path.join(__dirname,'topic-art.webp')));assert(fs.existsSync(path.join(__dirname,'wonder-explorers.webp')));
+console.log('PASS: 24 illustrated worlds including four interest cards and skill lessons, all question art, read-aloud dispatch for all 4 text fields, Little Explorer and full library modes.');
+console.log('PASS: 10,040 records; embedded data; sources; explanations; deeper answers; favorites; history; unexplored; filter; random; search; daily selection; journal and persistence. Mock DOM only.');
